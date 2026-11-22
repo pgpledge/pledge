@@ -1,0 +1,77 @@
+{#- Line chart drawn at build time. Body: "name: v1 v2 ...; name: v1 v2 ..."; the first series is
+    the highlighted one, the rest are baselines (dashed, grey). Attributes: labels (space separated
+    x labels), unit, better ("lower" or "higher"). -#}
+{%- set labels = directive.attrs.get("labels", "").split() -%}
+{%- set unit = directive.attrs.get("unit", "") -%}
+{%- set better = directive.attrs.get("better", "") -%}
+{%- set series = [] -%}
+{%- for part in (body | striptags).split(";") if ":" in part -%}
+  {%- set name, values = part.split(":", 1) -%}
+  {%- set _ = series.append({"name": name.strip(), "values": values.split() | map("float") | list}) -%}
+{%- endfor -%}
+{%- set all = [] -%}{%- for s in series -%}{%- set _ = all.extend(s["values"]) -%}{%- endfor -%}
+{#- round tick step: the smallest that fits the data (plus 5% headroom) in at most five steps -#}
+{%- set ns = namespace(step=none) -%}
+{%- for c in [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000] -%}
+  {%- if ns.step is none and c * 5 >= (all | max) * 1.05 -%}{%- set ns.step = c -%}{%- endif -%}
+{%- endfor -%}
+{%- set ticks = ((all | max) * 1.05 / ns.step) | round(0, 'ceil') | int -%}
+{%- set top = ns.step * ticks -%}
+{%- set w, h, left, right, up, down = 640, 220, 52, 72, 12, 28 -%}
+{%- set pw, ph = w - left - right, h - up - down -%}
+{%- set step = pw / ((labels | length) - 1) -%}
+{%- macro fmt(v) -%}{% if top >= 1000 %}{{ "%gk" | format(v / 1000) if v >= 1000 else "%g" | format(v) }}{% else %}{{ "%.2f" | format(v) if ns.step < 0.1 else "%.1f" | format(v) }}{% endif %}{%- endmacro -%}
+{%- macro x(i) -%}{{ "%.1f" | format(left + i * step) }}{%- endmacro -%}
+{%- macro y(v) -%}{{ "%.1f" | format(up + ph - v / top * ph) }}{%- endmacro -%}
+<figure class="dk-linechart" id="{{ id }}">
+  <figcaption>
+    <strong>{{ directive.title }}</strong>{% if unit or better %}<span> ({{ unit }}{% if unit and better %}, {% endif %}{% if better %}{{ better }} is better{% endif %})</span>{% endif %}
+  </figcaption>
+  <div class="dk-linechart-legend">
+    {%- for s in series %}<span class="{{ 'main' if loop.first else 'base' }}"><i></i>{{ s.name }}</span>{% endfor -%}
+  </div>
+  <svg viewBox="0 0 {{ w }} {{ h }}" role="img" aria-label="{{ directive.title }}">
+    {%- for t in range(ticks + 1) %}{% set v = ns.step * t %}
+    <line class="grid" x1="{{ left }}" x2="{{ w - right }}" y1="{{ y(v) }}" y2="{{ y(v) }}"/>
+    <text class="tick" x="{{ left - 8 }}" y="{{ y(v) }}" text-anchor="end" dominant-baseline="middle">{{ fmt(v) }}</text>
+    {%- endfor %}
+    {%- for l in labels %}
+    <text class="tick" x="{{ x(loop.index0) }}" y="{{ h - 8 }}" text-anchor="middle">{{ l }}</text>
+    {%- endfor %}
+    {%- for s in series | reverse %}{% set cls = "main" if loop.last else "base" %}
+    <polyline class="{{ cls }}" points="{% for v in s["values"] %}{{ x(loop.index0) }},{{ y(v) }} {% endfor %}"/>
+    {%- for v in s["values"] %}
+    <g class="pt {{ cls }}"><title>{{ labels[loop.index0] }} · {{ s.name }}: {{ v }}{{ " " ~ unit if unit }}</title>
+      <circle class="hit" cx="{{ x(loop.index0) }}" cy="{{ y(v) }}" r="10"/>
+      {%- if cls == "main" %}<circle class="dot" cx="{{ x(loop.index0) }}" cy="{{ y(v) }}" r="4"/>
+      {%- else %}<rect class="dot" x="{{ "%.1f" | format(left + loop.index0 * step - 3.5) }}" y="{{ "%.1f" | format(up + ph - v / top * ph - 3.5) }}" width="7" height="7"/>{% endif %}
+    </g>
+    {%- endfor %}
+    <text class="end {{ cls }}" x="{{ w - right + 10 }}" y="{{ y(s["values"][-1]) }}" dominant-baseline="middle">{{ s.name }}</text>
+    {%- endfor %}
+  </svg>
+</figure>
+<style>
+  .dk-linechart { margin: 1.5rem 0; }
+  .dk-linechart figcaption { font-size: .95rem; margin-bottom: .25rem; }
+  .dk-linechart figcaption span { color: var(--muted-foreground); }
+  .dk-linechart-legend { display: flex; gap: 1.25rem; font-size: .85rem; color: var(--muted-foreground); }
+  .dk-linechart-legend i { display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle;
+                           border-top: 2px solid var(--line); }
+  .dk-linechart-legend .base i { border-top: 2px dashed var(--muted-foreground); }
+  .dk-linechart svg { width: 100%; height: auto; overflow: visible; }
+  .dk-linechart .grid { stroke: var(--border); stroke-width: 1; }
+  .dk-linechart .tick { fill: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .dk-linechart polyline { fill: none; stroke-width: 2; stroke-linejoin: round; }
+  .dk-linechart { --line: var(--primary); }
+  .dark .dk-linechart { --line: var(--sidebar-primary, var(--primary)); }
+  .dk-linechart polyline.main { stroke: var(--line); }
+  .dk-linechart polyline.base { stroke: var(--muted-foreground); stroke-dasharray: 6 4; }
+  .dk-linechart .dot { stroke: var(--background); stroke-width: 2; }
+  .dk-linechart .main .dot { fill: var(--line); }
+  .dk-linechart .base .dot { fill: var(--muted-foreground); }
+  .dk-linechart .hit { fill: transparent; }
+  .dk-linechart .pt:hover .dot { transform-box: fill-box; transform-origin: center; transform: scale(1.4); }
+  .dk-linechart .end { font-size: 12px; font-weight: 600; fill: var(--foreground); }
+  .dk-linechart .end.base { fill: var(--muted-foreground); font-weight: 400; }
+</style>
