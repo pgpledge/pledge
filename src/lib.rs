@@ -192,6 +192,7 @@ mod tests {
         let a = account("a", ", allow_negative_balance => false");
         let b = account("b", "");
         let odd = one("SELECT id::text FROM pledge.create_account('odd', 'U\"S\\D')");
+        let ctrl = one("SELECT id::text FROM pledge.create_account('ctrl', E'N\\nL\\t')");
         let id = one("SELECT pledge.new_transfer_id()::text");
         transfer(&b, &a, "1");
         Spi::run(&format!(
@@ -210,6 +211,10 @@ mod tests {
             (
                 format!("SELECT pledge.create_transfer('{odd}', '{b}', 1)"),
                 r#"{"code": "pledge.currency_mismatch", "to_currency": "USD", "from_currency": "U\"S\\D"}"#.into(),
+            ),
+            (
+                format!("SELECT pledge.create_transfer('{ctrl}', '{b}', 1)"),
+                r#"{"code": "pledge.currency_mismatch", "to_currency": "USD", "from_currency": "N\nL\t"}"#.into(),
             ),
             (
                 format!("SELECT pledge.close_account('{a}')"),
