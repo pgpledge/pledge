@@ -91,7 +91,7 @@ Move money, one transfer or many at once.
 Ledger models for your Django project.
 :::
 
-:::card[Build an exchange]{href="django/exchange.md"}
+:::card[Build an exchange]{href="tutorial/exchange.md"}
 A step-by-step tour of a small currency exchange built on pledge.
 :::
 ::::

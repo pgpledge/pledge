@@ -42,7 +42,7 @@ INSTALLED_APPS = [
 ```
 
 `python manage.py migrate` creates the extension. If your app connects with its own database
-role, give it the [grants](../install.md) once. See [Django setup](setup.md) for the details.
+role, give it the [grants](../install.md) once. See [Django setup](../django/setup.md) for the details.
 
 The exchange keeps its business rules in settings:
 
@@ -613,11 +613,11 @@ straight away.
 ## Where next
 
 ::::cards
-:::card[Using the models]{href="usage.md"}
+:::card[Using the models]{href="../django/usage.md"}
 Transfers, batches, retries, history and errors in detail.
 :::
 
-:::card[Your own models]{href="models.md"}
+:::card[Your own models]{href="../django/models.md"}
 Link models to accounts, proxy models and the admin.
 :::
 
