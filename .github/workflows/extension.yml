@@ -64,7 +64,7 @@ jobs:
         run: docker compose run --rm test
       - name: Start database
         run: docker compose up -d --wait db
-      - name: Smoke test
+      - name: Smoke test, dump and restore
         run: docker compose run --rm check
       - name: Model-based property test
         run: docker compose run --rm -e MODEL_SEEDS=5 -e MODEL_OPS=200 validate python -u model.py

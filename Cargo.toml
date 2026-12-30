@@ -1,6 +1,6 @@
 [package]
 name = "pledge"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 # get_disjoint_mut. The extension supports PostgreSQL 17 and 18.
 rust-version = "1.86"

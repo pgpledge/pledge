@@ -2,11 +2,11 @@ from decimal import Decimal
 
 import psycopg
 import pytest
-from conftest import APP_DSN
+from conftest import APP_DSN, SUPER_DSN
 from django.db import DatabaseError, connection, transaction
 
 import django_pledge as pledge
-from django_pledge import AccountId, TransferId, errors, sql
+from django_pledge import AccountId, TransferId, errors
 from django_pledge.models import Account, Transfer
 
 pytestmark = pytest.mark.django_db(transaction=True, databases=["default", "other"])
@@ -113,13 +113,15 @@ def test_reused_or_duplicate_transfer_id_raises():
 def test_updating_ledger_table_raises_immutable():
     a, b = create_account_pair()
     transfer = a.transfer(b, 1)
-    with (
-        pytest.raises(pledge.Immutable) as exc_info,
-        sql.atomic("default"),
-        connection.cursor() as cursor,
-    ):
-        cursor.execute("UPDATE pledge.transfers SET amount = 2 WHERE id = %s", [str(transfer.id)])
-    assert exc_info.value.table == "transfers"
+    update = "UPDATE pledge.transfers SET amount = 2 WHERE id = %s"
+    # the app role may not update transfers; the trigger also stops roles that may
+    with pytest.raises(DatabaseError, match="permission denied"), connection.cursor() as cursor:
+        cursor.execute(update, [str(transfer.id)])
+    with psycopg.connect(SUPER_DSN) as conn, pytest.raises(psycopg.Error) as exc_info:
+        conn.execute(update, [str(transfer.id)])
+    error = pledge.translate(exc_info.value)
+    assert type(error) is pledge.Immutable
+    assert error.table == "transfers"
 
 
 def test_translate_handles_psycopg_and_django_errors():

@@ -1,7 +1,7 @@
 # Postgres 18 with pledge installed, plus one-shot jobs against it.
 #
 #   docker compose up -d db                       # server on localhost:${PLEDGE_PORT:-5432}
-#   docker compose run --rm check                 # smoke test: install, transfer, verify()
+#   docker compose run --rm check                 # smoke test + pg_dump/restore round trip
 #   docker compose run --rm bench                 # pgbench: pledge vs pgledger -> bench/results/
 #   docker compose run --rm test                  # cargo pgrx test + clippy + fmt (builder image)
 #
@@ -37,8 +37,8 @@ services:
     <<: *pg
     profiles: [jobs]
     depends_on: { db: { condition: service_healthy } }
-    volumes: ["./tests/smoke.sql:/smoke.sql:ro"]
-    command: psql -X -v ON_ERROR_STOP=1 -f /smoke.sql
+    volumes: ["./tests/smoke.sql:/smoke.sql:ro", "./tests/backup.sh:/backup.sh:ro"]
+    command: bash -c "psql -X -v ON_ERROR_STOP=1 -f /smoke.sql && bash /backup.sh"
 
   bench:
     <<: *pg

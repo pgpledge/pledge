@@ -569,6 +569,61 @@ mod tests {
         );
         assert!(verified());
     }
+
+    /// The documented grants (docs/site/install.md) are enough for the whole API and don't allow
+    /// changing balance flags, transfers or entries.
+    #[pg_test]
+    fn documented_grants_are_enough_and_narrow() {
+        Spi::run(
+            "CREATE ROLE pledge_test_app;
+             GRANT USAGE ON SCHEMA pledge TO pledge_test_app;
+             GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pledge TO pledge_test_app;
+             GRANT SELECT ON pledge.accounts_view, pledge.transfers_view, pledge.entries_view
+                 TO pledge_test_app;
+             GRANT SELECT, INSERT ON pledge.accounts, pledge.transfers, pledge.entries
+                 TO pledge_test_app;
+             GRANT UPDATE (balance, version, updated_at, closed_at) ON pledge.accounts
+                 TO pledge_test_app;
+             SET ROLE pledge_test_app",
+        )
+        .unwrap();
+        let a = account("a", "");
+        let b = account("b", "");
+        transfer(&a, &b, "3");
+        transfer(&b, &a, "3");
+        Spi::run(&format!("SELECT pledge.close_account('{b}')")).unwrap();
+        assert!(verified());
+        for (sql, table) in [
+            (
+                "UPDATE pledge.accounts SET allow_negative_balance = true",
+                "accounts",
+            ),
+            ("UPDATE pledge.transfers SET event_at = now()", "transfers"),
+            ("UPDATE pledge.entries SET amount = 1", "entries"),
+        ] {
+            assert_eq!(
+                error_of(sql),
+                format!("permission denied for table {table}"),
+                "{sql}"
+            );
+        }
+        Spi::run("RESET ROLE").unwrap();
+    }
+
+    /// pg_dump leaves out the rows of extension tables that aren't registered.
+    /// tests/backup.sh does a real dump and restore.
+    #[pg_test]
+    fn every_table_is_included_in_pg_dump() {
+        assert_eq!(
+            one(
+                "SELECT coalesce(string_agg(c.relname, ', '), '') FROM pg_class c
+                 WHERE c.relnamespace = 'pledge'::regnamespace AND c.relkind = 'r'
+                   AND c.oid <> ALL (SELECT unnest(extconfig) FROM pg_extension
+                                     WHERE extname = 'pledge')"
+            ),
+            ""
+        );
+    }
 }
 
 /// This module is required by `cargo pgrx test` invocations.

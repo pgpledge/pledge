@@ -47,7 +47,8 @@ description: Run PostgreSQL with pledge, create the extension and give your app 
    GRANT USAGE ON SCHEMA pledge TO app;
    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pledge TO app;
    GRANT SELECT ON pledge.accounts_view, pledge.transfers_view, pledge.entries_view TO app;
-   GRANT SELECT, INSERT, UPDATE ON pledge.accounts, pledge.transfers, pledge.entries TO app;
+   GRANT SELECT, INSERT ON pledge.accounts, pledge.transfers, pledge.entries TO app;
+   GRANT UPDATE (balance, version, updated_at, closed_at) ON pledge.accounts TO app;
    ```
 
 4. **Check it works.**
@@ -59,13 +60,37 @@ description: Run PostgreSQL with pledge, create the extension and give your app 
    Every row should say `ok = t`.
 :::::
 
-:::note[No DELETE grant]
-Don't grant `DELETE` or `TRUNCATE`. Ledger rows are never removed, and pledge rejects it anyway.
+:::caution[Your app can still write to the tables]
+The functions run with your app's own rights, so it needs these table grants. That means a stray
+`UPDATE` or an SQL injection could still change `balance`. Always go through the functions, and run
+[`pledge.verify()`](sql/reading.md#check-the-books) regularly: it catches a changed balance.
+
+Don't grant more than this. For a read-only role, `USAGE` and the views are enough.
 :::
 
 :::tip[Using Django?]
 The Django app can run `CREATE EXTENSION` for you in a migration. See
 [Django setup](django/setup.md).
 :::
+
+## Upgrade
+
+Install the new version, then run this in each database that uses pledge:
+
+```sql
+ALTER EXTENSION pledge UPDATE;
+```
+
+### From 0.1.0
+
+`pg_dump` now includes the ledger. Dumps made with 0.1.0 don't contain your accounts and transfers,
+so make a new one after upgrading. See [Backups](backups.md).
+
+Your app also needs fewer rights than the 0.1.0 docs said. Narrow them:
+
+```sql
+REVOKE UPDATE ON pledge.accounts, pledge.transfers, pledge.entries FROM app;
+GRANT UPDATE (balance, version, updated_at, closed_at) ON pledge.accounts TO app;
+```
 
 Next: [create some accounts](sql/accounts.md).

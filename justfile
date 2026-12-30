@@ -32,7 +32,7 @@ up:
 down:
     docker compose down -v
 
-# smoke test: create extension, transfers, overdraft, idempotency, verify()
+# smoke test: create extension, transfers, overdraft, idempotency, verify(); then pg_dump + restore
 check: up
     docker compose run --rm check
 

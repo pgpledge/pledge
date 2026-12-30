@@ -14,12 +14,13 @@ TEST_DB = os.environ.get("PLEDGE_TEST_DB", "pledge_python_test")
 APP_ROLE = "pledge_app"
 APP_PASSWORD = "pledge_app"
 
-# Keep in sync with the GRANT block in README.md.
+# Keep in sync with the GRANT block in docs/site/install.md.
 GRANTS = f"""
 GRANT USAGE ON SCHEMA pledge TO {APP_ROLE};
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pledge TO {APP_ROLE};
 GRANT SELECT ON pledge.accounts_view, pledge.transfers_view, pledge.entries_view TO {APP_ROLE};
-GRANT SELECT, INSERT, UPDATE ON pledge.accounts, pledge.transfers, pledge.entries TO {APP_ROLE};
+GRANT SELECT, INSERT ON pledge.accounts, pledge.transfers, pledge.entries TO {APP_ROLE};
+GRANT UPDATE (balance, version, updated_at, closed_at) ON pledge.accounts TO {APP_ROLE};
 """
 
 

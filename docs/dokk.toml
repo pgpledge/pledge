@@ -12,7 +12,7 @@ color = "green"
 
 [[sidebar]]
 label = "Start"
-items = ["index.md", "install.md"]
+items = ["index.md", "install.md", "backups.md"]
 
 [[sidebar]]
 label = "Use it from SQL"
