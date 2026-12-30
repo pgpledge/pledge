@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/release-drafter/release-drafter/v8/schema.json
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+# most work lands on main without a pull request
+include-commits: true
+change-template: "- $CHANGE_TITLE ($CHANGE_REFERENCE)"
+change-title-escapes: '\<*_&#@'
+categories:
+  - title: Features
+    semver-increment: minor
+    exclusive: true
+    when:
+      - conventional: { type: feat }
+      - label: enhancement
+  - title: Fixes
+    exclusive: true
+    when:
+      - conventional: { type: fix }
+      - label: bug
+  - title: Performance
+    exclusive: true
+    when:
+      - conventional: { type: perf }
+  - title: Documentation
+    exclusive: true
+    when:
+      - conventional: { type: docs }
+      - label: documentation
+template: |
+  $CHANGES

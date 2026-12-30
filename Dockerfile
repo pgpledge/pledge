@@ -2,6 +2,7 @@
 # Builds pledge against the official postgres image so the .so matches the server ABI.
 #   builder  toolchain + cargo-pgrx, initialised against the system pg_config
 #   test     runs `cargo pgrx test` as a non-root user (initdb refuses root)
+#   deb      only postgresql-$PG_MAJOR-pledge_<version>_<arch>.deb: docker build --target deb -o dist .
 #   runtime  postgres:$PG_MAJOR with pledge installed; also has psql + pgbench for the bench
 ARG PG_MAJOR=18
 
@@ -23,7 +24,8 @@ WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,id=pledge-target-${PG_MAJOR} \
-    cargo pgrx package --pg-config ${PG_CONFIG} --no-default-features --features pg${PG_MAJOR} \
+    rm -rf target/release/pledge-pg${PG_MAJOR} \
+    && cargo pgrx package --pg-config ${PG_CONFIG} --no-default-features --features pg${PG_MAJOR} \
     && cp -r target/release/pledge-pg${PG_MAJOR} /out
 
 FROM builder AS test
@@ -37,6 +39,34 @@ ENV USER=tester
 CMD cargo pgrx test pg${PG_MAJOR} --no-default-features --features "pg${PG_MAJOR}" \
     && cargo clippy --all-targets --no-default-features --features "pg${PG_MAJOR} pg_test" -- -D warnings \
     && cargo fmt --check
+
+FROM builder AS deb-build
+# dpkg-shlibdeps finds the oldest libc the .so works with; it wants a debian/control to exist
+RUN <<EOF
+set -eu
+name=postgresql-${PG_MAJOR}-pledge
+version=$(sed -n 's/^version = "\([0-9].*\)"$/\1/p' Cargo.toml)
+mkdir -p /pkg/debian /deb /out/DEBIAN /out/usr/share/doc/$name
+cp LICENSE /out/usr/share/doc/$name/copyright
+cd /pkg
+echo "Source: pledge" > debian/control
+libs=$(dpkg-shlibdeps -O /out/usr/lib/postgresql/${PG_MAJOR}/lib/pledge.so)
+cat > /out/DEBIAN/control <<CONTROL
+Package: $name
+Version: $version
+Architecture: $(dpkg --print-architecture)
+Maintainer: pledge <pgpledge@users.noreply.github.com>
+Depends: postgresql-${PG_MAJOR}, ${libs#shlibs:Depends=}
+Section: database
+Priority: optional
+Homepage: https://github.com/pgpledge/pledge
+Description: double-entry ledger extension for PostgreSQL ${PG_MAJOR}
+CONTROL
+dpkg-deb --root-owner-group --build /out /deb
+EOF
+
+FROM scratch AS deb
+COPY --from=deb-build /deb/ /
 
 FROM postgres:${PG_MAJOR} AS runtime
 COPY --from=builder /out/ /

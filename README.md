@@ -87,6 +87,19 @@ just docker-bench  # pgbench: pledge vs pgledger
 just example       # exchange example on http://localhost:8000
 ```
 
+## Release
+
+The extension and django-pledge share one version.
+
+1. Set the version in `Cargo.toml` and `python/pyproject.toml`, and run `cargo update --workspace`
+   and `uv lock --project python`. Add `sql/pledge--<previous>--<new>.sql`, even if the schema did
+   not change. Push to main.
+2. Wait for the [Draft release](https://github.com/pgpledge/pledge/actions/workflows/draft.yml)
+   workflow. It builds and tests the `.deb` files and puts them on the
+   [draft](https://github.com/pgpledge/pledge/releases).
+3. Read the notes and publish the draft. The Docker images and the PyPI package follow by
+   themselves. A published release can't be changed.
+
 ## Is it any good?
 
 [Yes.](http://news.ycombinator.com/item?id=3067434)

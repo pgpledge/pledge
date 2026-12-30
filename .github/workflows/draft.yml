@@ -1,0 +1,83 @@
+# Keeps the draft release up to date. Once the files have a new version, the draft also gets the
+# .deb files: releases here are immutable, so nothing can be attached after publishing.
+name: Draft release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false  # never stop halfway through writing the draft
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      # empty while the version in Cargo.toml is already released
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          version=$(sed -n 's/^version = "\([0-9].*\)"$/\1/p' Cargo.toml)
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version"; then
+            echo "v$version is already released"
+          else
+            .github/check-version.sh "v$version"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  deb:
+    needs: version
+    if: needs.version.outputs.version != ''
+    name: deb (PostgreSQL ${{ matrix.pg }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        pg: ["17", "18"]
+        arch: [amd64, arm64]
+    env:
+      PG_MAJOR: ${{ matrix.pg }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build
+        run: docker buildx build --target deb --build-arg PG_MAJOR="$PG_MAJOR" -o dist .
+      - name: Install in a clean PostgreSQL and test
+        run: .github/smoke-test.sh "postgres:$PG_MAJOR" dist/*.deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-pg${{ matrix.pg }}-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  draft:
+    needs: [version, deb]
+    # runs when deb was skipped, not when a job failed
+    if: ${{ !failure() && !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - if: needs.version.outputs.version != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: deb-*
+          path: dist
+          merge-multiple: true
+      - uses: release-drafter/release-drafter@v8
+        with:
+          # empty: the next version, guessed from the commits
+          version: ${{ needs.version.outputs.version }}
+          name: ${{ needs.version.outputs.version == '' && 'NOT READY - bump the version first' || '' }}
+          # the tag goes on the commit the .deb files were built from
+          commitish: ${{ github.sha }}
+          files: ${{ needs.version.outputs.version != '' && 'dist/*.deb' || '' }}
+          if-no-files-found: error
