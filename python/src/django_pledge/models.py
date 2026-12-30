@@ -250,15 +250,13 @@ class Account(LedgerModel):
         )
 
     def balance_at(self, when: datetime) -> Decimal:
-        """Balance after the last entry created at or before ``when``."""
-        balance = (
-            self.history()
-            .filter(created_at__lte=when)
-            .order_by("-account_version")
-            .values_list("account_current_balance", flat=True)
-            .first()
-        )
-        return Decimal(0) if balance is None else balance
+        """Sum of the entries created at or before ``when``.
+
+        Not the running balance of the last such entry: ``created_at`` is the start of the
+        transaction, so an earlier ``account_version`` can carry a later ``created_at``.
+        """
+        balance = self.history().filter(created_at__lte=when).aggregate(total=models.Sum("amount"))
+        return Decimal(0) if balance["total"] is None else balance["total"]
 
 
 def _account_ref_kwargs(name: str, instance: Any, raw_id: Any) -> dict[str, Any]:

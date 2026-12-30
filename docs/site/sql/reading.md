@@ -52,14 +52,16 @@ Entries also carry the transfer's `transfer_id`, `created_at`, `event_at` and `m
 
 ### Balance on a date
 
-Take the last entry on or before that date:
+Add up the entries on or before that date:
 
 ```sql
-SELECT coalesce((
-    SELECT account_current_balance FROM pledge.entries_view
-    WHERE account_id = 'pla_01M730CQFHFJQ9TRR4FW8SYK2Y' AND event_at <= '2025-06-30'
-    ORDER BY account_version DESC LIMIT 1), 0) AS balance;
+SELECT coalesce(sum(amount), 0) AS balance
+FROM pledge.entries_view
+WHERE account_id = 'pla_01M730CQFHFJQ9TRR4FW8SYK2Y' AND event_at <= '2025-06-30';
 ```
+
+Don't use `account_current_balance` of the last entry for this. Entries are numbered in the order
+they were booked, and a transfer booked later can have an earlier `event_at` or `created_at`.
 
 ## Transfers
 

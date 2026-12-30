@@ -166,6 +166,21 @@ def test_history_transfers_and_balance_at():
     assert b.balance_at(t1.created_at) in (5, 3)  # same transaction time is possible
 
 
+def test_balance_at_with_overlapping_transactions():
+    a, b = create_account_pair()
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT now()")  # this transaction starts first ...
+        later = Transfer.objects.using("other").create(
+            from_account=a.id, to_account=b.id, amount=10
+        )
+        earlier = a.transfer(b, 5)  # ... but books second
+    assert earlier.created_at < later.created_at
+    assert [entry.amount for entry in b.history()] == [10, 5]
+    assert b.balance_at(earlier.created_at) == 5
+    assert b.balance_at(later.created_at) == 15
+
+
 def test_user_model_fk():
     a, b = create_account_pair()
     wallet = Wallet.objects.create(label="alice", account=a, other_id=b.id)
